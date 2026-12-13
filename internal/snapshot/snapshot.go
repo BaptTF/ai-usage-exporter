@@ -19,11 +19,13 @@ const (
 // Quota kinds used by the quota metrics. A provider only emits the kinds it
 // actually exposes; labels are never derived from free-form API strings.
 const (
-	QuotaTotal    = "total"
-	QuotaIncluded = "included"
-	QuotaAPI      = "api"
-	QuotaOnDemand = "on_demand"
-	QuotaGrok     = "grok"
+	QuotaTotal     = "total"
+	QuotaIncluded  = "included"
+	QuotaAPI       = "api"
+	QuotaOnDemand  = "on_demand"
+	QuotaGrok      = "grok"
+	QuotaGemini    = "gemini"
+	QuotaClaudeGPT = "claude_gpt"
 )
 
 // Spend buckets used by the spend metrics.
@@ -51,7 +53,7 @@ type Snapshot struct {
 
 // Subscription is one billable account of one provider.
 type Subscription struct {
-	Provider string // opencode, cursor, devin
+	Provider string // opencode, cursor, devin, antigravity
 	Name     string // bounded label derived from configuration
 
 	Quotas         []Quota
@@ -68,7 +70,8 @@ type Subscription struct {
 // Quota is one quota window/kind pair.
 type Quota struct {
 	Window    string // monthly, weekly, rolling_5h, daily
-	Quota     string // total, included, api, on_demand, grok
+	Quota     string // total, included, api, on_demand, grok, gemini, claude_gpt
+	Disabled  bool   // no usage, severity or reset applies to this window
 	UsedRatio float64
 	ResetAt   time.Time
 	// ElapsedRatio, DryDays and Severity are nil when they cannot be derived

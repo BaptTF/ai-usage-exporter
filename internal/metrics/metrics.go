@@ -16,6 +16,7 @@ import (
 // Metric names documented in the README.
 const (
 	quotaUsedRatioName     = "ai_usage_quota_used_ratio"
+	quotaDisabledName      = "ai_usage_quota_disabled"
 	quotaResetName         = "ai_usage_quota_reset_timestamp_seconds"
 	quotaElapsedRatioName  = "ai_usage_quota_elapsed_ratio"
 	quotaDryDaysName       = "ai_usage_quota_dry_days"
@@ -34,12 +35,16 @@ const (
 )
 
 var (
-	quotaLabels     = []string{"provider", "subscription", "window", "quota"}
-	subLabels       = []string{"provider", "subscription"}
-	spendLabels     = []string{"provider", "subscription", "bucket"}
-	acuLabels       = []string{"provider", "subscription", "product"}
-	allowedWindows  = map[string]bool{snapshot.WindowMonthly: true, snapshot.WindowWeekly: true, snapshot.WindowRolling5h: true, snapshot.WindowDaily: true}
-	allowedQuotas   = map[string]bool{snapshot.QuotaTotal: true, snapshot.QuotaIncluded: true, snapshot.QuotaAPI: true, snapshot.QuotaOnDemand: true, snapshot.QuotaGrok: true}
+	quotaLabels    = []string{"provider", "subscription", "window", "quota"}
+	subLabels      = []string{"provider", "subscription"}
+	spendLabels    = []string{"provider", "subscription", "bucket"}
+	acuLabels      = []string{"provider", "subscription", "product"}
+	allowedWindows = map[string]bool{snapshot.WindowMonthly: true, snapshot.WindowWeekly: true, snapshot.WindowRolling5h: true, snapshot.WindowDaily: true}
+	allowedQuotas  = map[string]bool{
+		snapshot.QuotaTotal: true, snapshot.QuotaIncluded: true, snapshot.QuotaAPI: true,
+		snapshot.QuotaOnDemand: true, snapshot.QuotaGrok: true,
+		snapshot.QuotaGemini: true, snapshot.QuotaClaudeGPT: true,
+	}
 	allowedSpends   = map[string]bool{snapshot.SpendIncluded: true, snapshot.SpendOnDemand: true}
 	acuProductOrder = []string{snapshot.ACUAll, snapshot.ACUDevin, snapshot.ACUCascade, snapshot.ACUTerminal}
 	allowedACU      = map[string]bool{snapshot.ACUAll: true, snapshot.ACUDevin: true, snapshot.ACUCascade: true, snapshot.ACUTerminal: true}
@@ -50,6 +55,7 @@ type Collector struct {
 	source func() *snapshot.Snapshot
 
 	quotaUsed     *prometheus.Desc
+	quotaDisabled *prometheus.Desc
 	quotaReset    *prometheus.Desc
 	quotaElapsed  *prometheus.Desc
 	quotaDryDays  *prometheus.Desc
@@ -73,6 +79,8 @@ func New(source func() *snapshot.Snapshot) *Collector {
 	c := &Collector{source: source}
 	c.quotaUsed = prometheus.NewDesc(quotaUsedRatioName,
 		"Fraction of a quota window consumed, from 0 to 1.", quotaLabels, nil)
+	c.quotaDisabled = prometheus.NewDesc(quotaDisabledName,
+		"One when the provider explicitly disables a quota window; absent otherwise.", quotaLabels, nil)
 	c.quotaReset = prometheus.NewDesc(quotaResetName,
 		"Unix timestamp at which the quota window resets.", quotaLabels, nil)
 	c.quotaElapsed = prometheus.NewDesc(quotaElapsedRatioName,
@@ -105,7 +113,7 @@ func New(source func() *snapshot.Snapshot) *Collector {
 		"Whether the last successful collection had a degraded secondary source (1) or not (0).", subLabels, nil)
 
 	c.descs = []*prometheus.Desc{
-		c.quotaUsed, c.quotaReset, c.quotaElapsed, c.quotaDryDays, c.quotaSeverity,
+		c.quotaUsed, c.quotaDisabled, c.quotaReset, c.quotaElapsed, c.quotaDryDays, c.quotaSeverity,
 		c.monthlyCost, c.spend, c.spendLimit, c.acuConsumed, c.acuLimit,
 		c.acuCycleStart, c.acuCycleReset, c.collSuccess, c.collLastOK, c.collDuration, c.collPartial,
 	}
@@ -171,6 +179,10 @@ func (c *Collector) collectSubscription(ch chan<- prometheus.Metric, sub snapsho
 			continue
 		}
 		qlabels := []string{provider, name, q.Window, q.Quota}
+		if q.Disabled {
+			c.emit(ch, quotaDisabledName, c.quotaDisabled, 1, seen, qlabels...)
+			continue
+		}
 		c.emit(ch, quotaUsedRatioName, c.quotaUsed, clamp01(q.UsedRatio), seen, qlabels...)
 		if !q.ResetAt.IsZero() {
 			if ts := q.ResetAt.Unix(); ts > 0 {

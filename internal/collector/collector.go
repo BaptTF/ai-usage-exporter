@@ -251,6 +251,9 @@ func (c *Collector) succeed(k subscriptionKey, res provider.Result, at time.Time
 	st.success = true
 	st.partial = res.Partial
 	st.lastSuccess = at
+	if !res.ObservedAt.IsZero() {
+		st.lastSuccess = res.ObservedAt
+	}
 	if res.Duration < 0 {
 		res.Duration = 0
 	}

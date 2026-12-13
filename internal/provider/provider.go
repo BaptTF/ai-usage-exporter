@@ -24,6 +24,9 @@ type Result struct {
 	Partial      bool
 	Diagnostic   string
 	Duration     time.Duration
+	// ObservedAt is the source measurement time for asynchronous providers.
+	// Live API calls leave it zero to use the collector's clock.
+	ObservedAt time.Time
 }
 
 // Provider fetches every subscription it owns. Subscriptions returns the

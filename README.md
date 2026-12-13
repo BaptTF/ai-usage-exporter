@@ -21,14 +21,14 @@ Image : `ghcr.io/bapttf/ai-usage-exporter`.
 | `opencode` | `OPENCODE_GO_API_KEY_<SUFFIXE>` (une par abonnement) | quotas monthly / weekly / rolling 5h |
 | `cursor` | `CURSOR_API_KEY_<SUFFIXE>` ou `CURSOR_REFRESH_TOKEN[_<SUFFIXE>]` | quota monthly, Grok Bot weekly, dépenses incluses/on-demand, prix du plan |
 | `devin` | `DEVIN_API_KEY_<suffixe>` | quotas daily / weekly, consommation ACU par produit |
+| `antigravity` | `ANTIGRAVITY_USAGE_FILE` | quotas hebdomadaires et 5 h par groupe de modèles, relevés par la CLI Google |
 
 Chaque credential OpenCode et Cursor est un provider indépendant : auth, plan,
 quotas, dépenses, prix et état de collecte séparés. Une clé en échec ne masque
 jamais les autres.
 
-OpenCode est optionnel si Cursor ou Devin est configuré. En revanche, un
-démarrage sans **aucun** provider est refusé. Cursor et Devin sont optionnels et
-totalement indépendants.
+Chaque fournisseur est optionnel. Un démarrage sans **aucun** fournisseur
+configuré est refusé.
 
 ## Démarrage rapide
 
@@ -80,6 +80,7 @@ Toute la configuration passe par l'environnement. Une valeur invalide fait
 | `DEVIN_ORG_ID_<suffixe>` | — | Organisation spécifique à une souscription ; prioritaire sur `DEVIN_ORG_ID`. |
 | `DEVIN_RESET_DAY` | `5` | Repli local pour le cycle de facturation Devin. Seules les valeurs 1–28 sont retenues ; hors bornes, retour à `5`. Les bornes `planStart`/`planEnd` de l'API priment quand elles courent. |
 | `DEVIN_API_SERVER` | `https://server.codeium.com` | Hôte Connect-RPC des quotas daily/weekly Devin. |
+| `ANTIGRAVITY_USAGE_FILE` | — | Chemin absolu du relevé JSON local en lecture seule, un compte personnel par instance. |
 
 `POLL_INTERVAL` remplace l'ancien `CACHE_TTL` du dashboard : c'est la cadence
 réelle des appels sortants. Les secrets peuvent provenir de n'importe quel
@@ -89,6 +90,27 @@ Kubernetes est toléré.
 Au démarrage, `ai_usage_collection_success` vaut `0` tant que la première
 collecte n'a pas abouti ; `ai_usage_collection_last_success_timestamp_seconds`
 n'apparaît qu'après le premier succès.
+
+### Antigravity
+
+Dans un processus distinct, connecter la CLI officielle Google avec `agy`,
+puis exécuter [`agy usage --json`](https://antigravity.google/docs/cli/commands/usage/)
+toutes les 3 minutes. Publier le résultat par renommage atomique dans un
+répertoire dédié. En cas d'échec, publier `{}` au lieu du message d'erreur.
+Seul ce répertoire est monté en lecture seule dans l'exporteur, jamais le
+profil Google. L'image de l'exporteur ne contient pas la CLI.
+
+Le fichier doit être ordinaire, de 1 Mio maximum et dater de moins de 10 min.
+Le dernier succès correspond à sa date de modification, pas à la relecture.
+Un relevé absent, périmé ou invalide laisse les dernières mesures intactes et
+met `ai_usage_collection_success` à 0.
+
+`subscription="personal"` correspond à un seul compte. `quota="gemini"` et
+`quota="claude_gpt"` sont deux réserves indépendantes. Seules les fractions
+`1 - remaining_fraction` des fenêtres actives sont exposées. Pas de cumul,
+de coût, de projection de rythme ni de date de reset à l'époque Unix.
+La sévérité est absolue (70/90 %). Un groupe ou une fenêtre inconnus ne
+créent aucun label et signalent une collecte partielle si le reste est lisible.
 
 ## Architecture
 
@@ -134,13 +156,14 @@ adresse, aucun message d'erreur, aucune valeur libre issue des APIs.
 | Métrique | Labels | Sens |
 |---|---|---|
 | `ai_usage_quota_used_ratio` | `provider`, `subscription`, `window`, `quota` | Fraction consommée, `0..1`. |
+| `ai_usage_quota_disabled` | idem | `1` uniquement pour une limite explicitement désactivée, à la place de toutes ses autres métriques de quota. |
 | `ai_usage_quota_reset_timestamp_seconds` | idem | Instant de reset (Unix). Omise si inconnue. |
 | `ai_usage_quota_elapsed_ratio` | idem | Fraction de la période écoulée, `0..1`. Omise quand non calculable. |
 | `ai_usage_quota_dry_days` | idem | Jours passés au plafond avant le reset au rythme moyen actuel. Omise quand non calculable, toujours absente en rolling. |
 | `ai_usage_quota_budget_severity` | idem | `0` green, `1` amber, `2` red. |
 
 Valeurs de `window` : `monthly`, `weekly`, `rolling_5h`, `daily`.
-Valeurs de `quota` : `total`, `included`, `api`, `on_demand`, `grok`.
+Valeurs de `quota` : `total`, `included`, `api`, `on_demand`, `grok`, `gemini`, `claude_gpt`.
 
 Le calcul de rythme (`elapsed_ratio`, `dry_days`) reprend les règles métier
 historiques : monthly commence à l'anniversaire un mois avant le reset, weekly

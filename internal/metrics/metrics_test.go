@@ -60,6 +60,31 @@ func gatherValues(t *testing.T, source func() *snapshot.Snapshot) (map[string]fl
 	return out, families
 }
 
+func TestAntigravityDisabledIsNotUsage(t *testing.T) {
+	s := &snapshot.Snapshot{Subscriptions: []snapshot.Subscription{{
+		Provider: "antigravity", Name: "personal",
+		Quotas: []snapshot.Quota{
+			{Quota: "gemini", Window: "weekly", UsedRatio: 1, Severity: ptrInt(2)},
+			{Quota: "gemini", Window: "rolling_5h", Disabled: true, UsedRatio: 0.9, Severity: ptrInt(2), ResetAt: time.Now()},
+			{Quota: "claude_gpt", Window: "rolling_5h", UsedRatio: 0},
+		},
+	}}}
+	values, _ := gatherValues(t, func() *snapshot.Snapshot { return s })
+	labels := "{provider=antigravity,quota=gemini,subscription=personal,window=rolling_5h}"
+	if values["ai_usage_quota_disabled"+labels] != 1 ||
+		values["ai_usage_quota_used_ratio{provider=antigravity,quota=gemini,subscription=personal,window=weekly}"] != 1 {
+		t.Fatalf("missing quota states: %v", values)
+	}
+	if v, ok := values["ai_usage_quota_used_ratio{provider=antigravity,quota=claude_gpt,subscription=personal,window=rolling_5h}"]; !ok || v != 0 {
+		t.Fatal("real zero consumption dropped")
+	}
+	for name := range values {
+		if strings.HasSuffix(name, labels) && name != "ai_usage_quota_disabled"+labels {
+			t.Fatalf("disabled quota exposed as %s", name)
+		}
+	}
+}
+
 func sampleSnapshot() *snapshot.Snapshot {
 	reset := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	lastSuccess := time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)

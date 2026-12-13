@@ -13,6 +13,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/BaptTF/ai-usage-exporter/internal/antigravity"
 	"github.com/BaptTF/ai-usage-exporter/internal/collector"
 	"github.com/BaptTF/ai-usage-exporter/internal/config"
 	"github.com/BaptTF/ai-usage-exporter/internal/cursor"
@@ -64,6 +65,9 @@ func main() {
 
 func buildProviders(cfg config.Config) []provider.Provider {
 	var out []provider.Provider
+	if cfg.AntigravityUsageFile != "" {
+		out = append(out, antigravity.NewProvider(cfg.AntigravityUsageFile))
+	}
 	if cfg.OpenCodeEnabled() {
 		out = append(out, opencode.NewProvider(opencode.NewClient(cfg.RequestTimeout), cfg.OpenCodeKeys))
 	}

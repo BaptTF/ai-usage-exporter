@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -27,11 +28,12 @@ type Config struct {
 	PollInterval   time.Duration
 	RequestTimeout time.Duration
 
-	OpenCodeKeys  []opencode.KeyConfig
-	CursorKeys    []cursor.KeyConfig
-	DevinKeys     []devin.KeyConfig
-	DevinResetDay int
-	DevinSeatURL  string
+	OpenCodeKeys         []opencode.KeyConfig
+	CursorKeys           []cursor.KeyConfig
+	DevinKeys            []devin.KeyConfig
+	DevinResetDay        int
+	DevinSeatURL         string
+	AntigravityUsageFile string
 }
 
 // Load reads the process environment.
@@ -71,19 +73,23 @@ func LoadFrom(getenv func(string) string, environ []string) (Config, error) {
 	}
 
 	cfg := Config{
-		Port:           port,
-		PollInterval:   poll,
-		RequestTimeout: timeout,
-		OpenCodeKeys:   keys,
-		CursorKeys:     cursorKeys,
-		DevinKeys:      devinKeys,
-		DevinResetDay:  devin.ResetDayFromValue(getenv("DEVIN_RESET_DAY")),
-		DevinSeatURL:   strings.TrimSpace(getenv("DEVIN_API_SERVER")),
+		Port:                 port,
+		PollInterval:         poll,
+		RequestTimeout:       timeout,
+		OpenCodeKeys:         keys,
+		CursorKeys:           cursorKeys,
+		DevinKeys:            devinKeys,
+		DevinResetDay:        devin.ResetDayFromValue(getenv("DEVIN_RESET_DAY")),
+		DevinSeatURL:         strings.TrimSpace(getenv("DEVIN_API_SERVER")),
+		AntigravityUsageFile: strings.TrimSpace(getenv("ANTIGRAVITY_USAGE_FILE")),
 	}
 
-	if len(cfg.OpenCodeKeys) == 0 && !cfg.CursorEnabled() && !cfg.DevinEnabled() {
+	if cfg.AntigravityUsageFile != "" && !filepath.IsAbs(cfg.AntigravityUsageFile) {
+		return Config{}, fmt.Errorf("invalid ANTIGRAVITY_USAGE_FILE: want an absolute path")
+	}
+	if !cfg.OpenCodeEnabled() && !cfg.CursorEnabled() && !cfg.DevinEnabled() && cfg.AntigravityUsageFile == "" {
 		return Config{}, fmt.Errorf(
-			"no provider configured: set OPENCODE_GO_API_KEY_<suffix>, CURSOR_API_KEY_<suffix>/CURSOR_REFRESH_TOKEN, or DEVIN_API_KEY_<suffix>")
+			"no provider configured: set OPENCODE_GO_API_KEY_<suffix>, CURSOR_API_KEY_<suffix>/CURSOR_REFRESH_TOKEN, DEVIN_API_KEY_<suffix>, or ANTIGRAVITY_USAGE_FILE")
 	}
 	return cfg, nil
 }

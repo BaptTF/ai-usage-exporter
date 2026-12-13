@@ -23,6 +23,23 @@ func loadConfig(t *testing.T, values map[string]string) config.Config {
 	return cfg
 }
 
+func TestAntigravityFileOnly(t *testing.T) {
+	cfg := loadConfig(t, map[string]string{"ANTIGRAVITY_USAGE_FILE": " /run/usage.json\n"})
+	ps := buildProviders(cfg)
+	if cfg.AntigravityUsageFile != "/run/usage.json" || len(ps) != 1 || ps[0].Name() != "antigravity" {
+		t.Fatal("expected one Antigravity provider")
+	}
+	_, err := config.LoadFrom(func(name string) string {
+		if name == "ANTIGRAVITY_USAGE_FILE" {
+			return "private-relative-path"
+		}
+		return ""
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "ANTIGRAVITY_USAGE_FILE") || strings.Contains(err.Error(), "private-relative-path") {
+		t.Fatal("expected sanitized configuration error")
+	}
+}
+
 func TestBuildProvidersWithCursorCredentialsOnly(t *testing.T) {
 	cfg := loadConfig(t, map[string]string{
 		"CURSOR_API_KEY_R_PERSONAL": "crsr_r_secret",
