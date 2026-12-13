@@ -270,8 +270,7 @@ providers, l'expurgation des secrets, les formats Prometheus et les transitions
 
 Le `Dockerfile` est multi-stage, construit statiquement (`CGO_ENABLED=0`) et
 tourne sur une image `scratch` non-root avec les certificats CA. Il épingle Go
-`1.26.11` et le digest du builder (correctifs stdlib `net/http`, `crypto/tls`,
-`crypto/x509`). La CI exécute `gofmt`, `go vet`, `go test -race`, `go build`,
+`1.26.12` et le digest du builder. La CI exécute `gofmt`, `go vet`, `go test -race`, `go build`,
 `govulncheck` et un build multi-architecture sur chaque PR. Sur `main`, elle
 publie `linux/amd64` et `linux/arm64` sur GHCR avec les tags `latest` et
 `sha-<7 hex>`, une provenance et un SBOM, avec des permissions minimales
